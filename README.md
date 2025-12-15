@@ -32,7 +32,7 @@ A portable, lightweight Windows utility for managing code snippets and clipboard
 
 1. Clone the repository:
    ```powershell
-   git clone https://github.com/yourusername/SuperSnippet.git
+   git clone https://github.com/Wamphyre/SuperSnippet.git
    cd SuperSnippet
    ```
 
@@ -43,7 +43,7 @@ A portable, lightweight Windows utility for managing code snippets and clipboard
 
 3. Find the executable at:
    ```
-   build\bin\Release\SuperSnippet.exe
+   dist\SuperSnippet.exe
    ```
 
 ### Usage
