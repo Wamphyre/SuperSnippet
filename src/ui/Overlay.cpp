@@ -42,8 +42,8 @@ void Overlay::SetMode(OverlayMode mode) {
             m_results = Database::Get().SearchSnippets("");
         }
         
-        // Set initial selection
-        m_selectedIndex = m_results.empty() ? -1 : 0;
+        // Set initial selection - Start with NO selection (-1) so focus remains on search
+        m_selectedIndex = -1;
     }
 }
 
@@ -81,7 +81,9 @@ void Overlay::ClampSelection() {
     if (m_results.empty()) {
         m_selectedIndex = -1;
     } else {
-        m_selectedIndex = std::clamp(m_selectedIndex, 0, (int)m_results.size() - 1);
+        // Allow -1 (no selection)
+        if (m_selectedIndex < -1) m_selectedIndex = -1;
+        if (m_selectedIndex >= (int)m_results.size()) m_selectedIndex = (int)m_results.size() - 1;
     }
 }
 
@@ -150,11 +152,20 @@ void Overlay::HandleListInput(bool* p_open) {
     if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) {
         if (m_selectedIndex > 0) {
             m_selectedIndex--;
+        } else if (m_selectedIndex == 0) {
+            // Deselect when going up from first item
+            m_selectedIndex = -1;
         }
     }
     if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) {
-        if (!m_results.empty() && m_selectedIndex < (int)m_results.size() - 1) {
+        if (m_results.empty()) {
+            // Do nothing if empty
+        } else if (m_selectedIndex < (int)m_results.size() - 1) {
             m_selectedIndex++;
+        } 
+        // If selection is -1 (none), Down Arrow selects 0 (first)
+        else if (m_selectedIndex == -1 && !m_results.empty()) {
+            m_selectedIndex = 0;
         }
     }
     
@@ -231,7 +242,7 @@ void Overlay::DeleteSelectedItem() {
 void Overlay::DrawSearchBar() {
     ImGui::PushItemWidth(-1); 
     
-    if (m_requestSearchFocus) {
+    if (m_requestSearchFocus || m_selectedIndex == -1) {
         ImGui::SetKeyboardFocusHere();
         m_requestSearchFocus = false;
     }
@@ -257,8 +268,8 @@ void Overlay::DrawSearchBar() {
         }
         m_searchChanged = false;
         
-        // Reset to first item on new search
-        m_selectedIndex = m_results.empty() ? -1 : 0;
+        // Reset to NO selection on new search
+        m_selectedIndex = -1;
     }
 
     ImGui::PopItemWidth();
@@ -267,14 +278,15 @@ void Overlay::DrawSearchBar() {
 void Overlay::DrawResults() {
     // Calculate heights - reserve space for action bar at bottom
     float totalHeight = ImGui::GetContentRegionAvail().y;
-    float actionBarHeight = 40.0f;  // Height needed for buttons
+    float actionBarHeight = 60.0f;  // Height needed for buttons + separator + padding
     float contentHeight = totalHeight - actionBarHeight;
     
     // Ensure minimum content height
     if (contentHeight < 100.0f) contentHeight = 100.0f;
     
     // Create a child window to contain the table - this constrains its height
-    if (ImGui::BeginChild("ResultsArea", ImVec2(0, contentHeight), false, ImGuiWindowFlags_NoScrollbar)) {
+    // Added ImGuiWindowFlags_NoNav to prevent focus jumping from search bar to this child
+    if (ImGui::BeginChild("ResultsArea", ImVec2(0, contentHeight), false, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoNav)) {
         
         // Table fills the child window
         if (ImGui::BeginTable("ResultsSplit", 2, ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable, ImVec2(0, -1))) {
@@ -304,11 +316,15 @@ void Overlay::DrawResults() {
 void Overlay::DrawListColumn() {
     // Use -1 for height to fill the available space in the table cell
     float cellHeight = ImGui::GetContentRegionAvail().y;
-    ImGui::BeginChild("ListScroll", ImVec2(0, cellHeight), false, ImGuiWindowFlags_HorizontalScrollbar);
+    // Added ImGuiWindowFlags_NoNav to keep focus on search bar
+    ImGui::BeginChild("ListScroll", ImVec2(0, cellHeight), false, ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_NoNav);
     
     if (m_results.empty()) {
         ImGui::TextDisabled("No items found");
     } else {
+        // Disable Nav focus on items so the visual focus (orange border) remains on the Search Bar
+        ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+
         for (int i = 0; i < (int)m_results.size(); i++) {
             const auto& item = m_results[i];
             bool isSelected = (i == m_selectedIndex);
@@ -343,6 +359,7 @@ void Overlay::DrawListColumn() {
             snprintf(selectableId, sizeof(selectableId), "%s##item%d", displayLabel.c_str(), i);
             
             if (ImGui::Selectable(selectableId, isSelected, ImGuiSelectableFlags_AllowDoubleClick)) {
+                // Allow mouse selection to update the manual index
                 m_selectedIndex = i;
                 
                 // Double-click to paste
@@ -359,6 +376,7 @@ void Overlay::DrawListColumn() {
                 }
             }
         }
+        ImGui::PopItemFlag();
     }
     
     ImGui::EndChild(); 
@@ -373,7 +391,7 @@ void Overlay::DrawPreviewColumn() {
         
         // Use remaining height in the table cell
         float cellHeight = ImGui::GetContentRegionAvail().y;
-        ImGui::BeginChild("PreviewScroll", ImVec2(0, cellHeight), false, ImGuiWindowFlags_HorizontalScrollbar);
+        ImGui::BeginChild("PreviewScroll", ImVec2(0, cellHeight), false, ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_NoNav);
         ImGui::TextWrapped("%s", item.content.c_str());
         ImGui::EndChild();
     } else {
@@ -387,6 +405,9 @@ void Overlay::DrawActionBar() {
     
     bool hasSelection = HasValidSelection();
     
+    // Prevent keyboard navigation to buttons (mouse only)
+    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+
     // === PASTE BUTTON (Blue) ===
     if (!hasSelection) ImGui::BeginDisabled();
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.2f, 0.4f, 0.6f, 1.0f));
@@ -448,6 +469,8 @@ void Overlay::DrawActionBar() {
         }
         ImGui::PopStyleColor(2);
     }
+    
+    ImGui::PopItemFlag();
 }
 
 void Overlay::DrawCreation() {

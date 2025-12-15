@@ -1,22 +1,22 @@
 <#
 .SYNOPSIS
-    Script de automatización de compilación para SuperSnippet en Windows.
-    Realiza comprobaciones, descarga dependencias (vía CMake) y compila el proyecto.
+    Automated build script for SuperSnippet on Windows.
+    Performs checks, downloads dependencies (via CMake), and builds the project.
 
 .DESCRIPTION
-    Este script requiere CMake y un compilador de C++ (Visual Studio recomendado).
-    1. Comprueba si CMake está en el PATH.
-    2. Crea directorio de construcción.
-    3. Descarga automáticamente ImGui y SQLite.
-    4. Compila en modo Release.
-    5. Mueve el ejecutable a /dist.
-    6. Ofrece limpiar archivos temporales.
+    This script requires CMake and a C++ compiler (Visual Studio recommended).
+    1. Checks if CMake is in PATH.
+    2. Creates build directory.
+    3. Automatically downloads ImGui and SQLite.
+    4. Compiles in Release mode.
+    5. Moves the executable to /dist.
+    6. Offers to clean temporary files.
 #>
 
 Write-Host "SuperSnippet Auto-Builder for Windows" -ForegroundColor Cyan
 Write-Host "====================================="
 
-# 1. Autocomprobación de Dependencias
+# 1. Dependency Check
 Write-Host "[1/5] Checking Dependencies..."
 if (Get-Command "cmake" -ErrorAction SilentlyContinue) {
     $cmakeVersion = cmake --version | Select-Object -First 1
@@ -27,8 +27,8 @@ if (Get-Command "cmake" -ErrorAction SilentlyContinue) {
     exit 1
 }
 
-# Comprobación básica de compilador (indirecta)
-# No es infalible, pero avisa si no hay VS o GCC típicos
+# Basic compiler check (indirect)
+# Not foolproof, but warns if common compilers are missing
 $hasCl = Get-Command "cl" -ErrorAction SilentlyContinue
 $hasGcc = Get-Command "g++" -ErrorAction SilentlyContinue
 if (-not ($hasCl -or $hasGcc)) {
@@ -38,7 +38,7 @@ if (-not ($hasCl -or $hasGcc)) {
     Write-Host "    [OK] Compiler detected in PATH." -ForegroundColor Green
 }
 
-# 2. Preparación del Entorno
+# 2. Environment Preparation
 Write-Host "`n[2/5] Preparing Build Environment..."
 $buildDir = "build"
 $distDir = "dist"
@@ -54,54 +54,48 @@ if (Test-Path $distDir) {
 New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
 New-Item -ItemType Directory -Force -Path $distDir | Out-Null
 
-Push-Location $buildDir
-
-# 3. Configuración y Descarga de Dependencias
+# 3. Configuration & Dependency Fetching
 Write-Host "`n[3/5] Configuring Project & Fetching Dependencies..."
 Write-Host "      (This may take a few minutes as it downloads ImGui/SQLite)..." -ForegroundColor Yellow
 
 try {
-    # Usamos shell execute para capturar mejor errores si cmake falla catastróficamente
-    $process = Start-Process -FilePath "cmake" -ArgumentList ".." -PassThru -NoNewWindow -Wait
+    # Use -S (source) and -B (build) to avoid changing directories
+    $process = Start-Process -FilePath "cmake" -ArgumentList "-S . -B $buildDir" -PassThru -NoNewWindow -Wait
     if ($process.ExitCode -ne 0) {
         throw "CMake Configuration failed with exit code $($process.ExitCode)."
     }
 } catch {
     Write-Host "    [ERROR] Configuration failed." -ForegroundColor Red
     Write-Host "    Check if you have Visual Studio installed with 'Desktop development with C++'." -ForegroundColor Red
-    Pop-Location
     exit 1
 }
 
-# 4. Compilación
+# 4. Compilation
 Write-Host "`n[4/5] Building Project (Release Mode)..."
 try {
-    $buildProcess = Start-Process -FilePath "cmake" -ArgumentList "--build . --config Release" -PassThru -NoNewWindow -Wait
+    $buildProcess = Start-Process -FilePath "cmake" -ArgumentList "--build $buildDir --config Release" -PassThru -NoNewWindow -Wait
     if ($buildProcess.ExitCode -ne 0) {
         throw "Build failed."
     }
 } catch {
     Write-Host "    [ERROR] Compilation failed." -ForegroundColor Red
-    Pop-Location
     exit 1
 }
 
-# 5. Organización y Limpieza
+# 5. Organization and Cleanup
 Write-Host "`n[5/5] Finalizing..."
 
-# Buscar el ejecutable donde sea que CMake lo haya puesto
-$exeFiles = Get-ChildItem -Recurse -Filter "SuperSnippet.exe"
+# Find the executable in the build directory
+$exeFiles = Get-ChildItem -Path $buildDir -Recurse -Filter "SuperSnippet.exe"
 if ($exeFiles) {
     $exePath = $exeFiles[0].FullName
-    Copy-Item $exePath -Destination "../$distDir"
+    Copy-Item $exePath -Destination "$distDir/SuperSnippet.exe"
     Write-Host "    [SUCCESS] Executable copied to $distDir/SuperSnippet.exe" -ForegroundColor Green
 } else {
     Write-Host "    [ERROR] Compiled successfully but could not find SuperSnippet.exe" -ForegroundColor Red
 }
 
-Pop-Location
-
-# Auto-Limpieza
+# Auto-Cleanup
 Write-Host "`nCleanup Question:"
 $response = Read-Host "Do you want to delete the '$buildDir' folder (temporary files)? (Y/N)"
 if ($response -match "^[Yy]") {

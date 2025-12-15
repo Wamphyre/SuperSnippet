@@ -25,7 +25,7 @@
 
 // Window dimensions
 constexpr int WINDOW_WIDTH = 900;
-constexpr int WINDOW_HEIGHT = 550;
+constexpr int WINDOW_HEIGHT = 600;
 constexpr int DRAG_BAR_HEIGHT = 35; // Height of the draggable title bar area
 
 static ID3D11Device*            g_pd3dDevice = nullptr;
@@ -77,6 +77,12 @@ void UpdateOverlayVisibility(bool show) {
 // HOTKEY HANDLERS
 // ============================================================================
 void OnHotkeySnippets() {
+    // Check if Right Alt (AltGr) is pressed. If so, ignore this hotkey event.
+    // AltGr usually sends VK_LCONTROL + VK_RMENU. We want to allow standard Left Ctrl + Left Alt.
+    if ((GetKeyState(VK_RMENU) & 0x8000)) {
+        return;
+    }
+    
     g_overlay.SetMode(OverlayMode::Snippets);
     UpdateOverlayVisibility(true);
 }
@@ -106,7 +112,8 @@ void OnSnippetSelected(const std::string& content) {
     ClipboardMgr::Get().SetClipboardText(content);
     
     // Wait for window to fully hide and target app to regain focus
-    Sleep(150);
+    // Increased delay to ensure robust pasting in slower apps (e.g. terminals)
+    Sleep(250);
     
     // Send Ctrl+V to paste (has internal delay too)
     SendCtrlV();
@@ -142,8 +149,11 @@ void RemoveTrayIcon(HWND hwnd) {
 void RenderSettingsDialog() {
     if (!g_showSettings) return;
     
-    ImGui::SetNextWindowSize(ImVec2(450, 320), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowPos(ImVec2(200, 100), ImGuiCond_FirstUseEver);
+    // Center the window on the first use
+    ImGuiIO& io = ImGui::GetIO();
+    ImVec2 center = ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f);
+    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(500, 480), ImGuiCond_FirstUseEver);
     
     if (ImGui::Begin("Hotkey Settings", &g_showSettings, ImGuiWindowFlags_NoCollapse)) {
         ImGui::Text("Global Hotkeys (work from any application):");
@@ -151,11 +161,11 @@ void RenderSettingsDialog() {
         ImGui::Spacing();
         
         ImGui::TextDisabled("Open Snippets:");
-        ImGui::SameLine(180);
-        ImGui::Text("Ctrl + Alt + 1");
+        ImGui::SameLine(200);
+        ImGui::Text("Ctrl + Alt + G");
         
         ImGui::TextDisabled("Open Clipboard History:");
-        ImGui::SameLine(180);
+        ImGui::SameLine(200);
         ImGui::Text("Ctrl + Alt + H");
         
         ImGui::Spacing();
@@ -164,27 +174,27 @@ void RenderSettingsDialog() {
         ImGui::Spacing();
         
         ImGui::TextDisabled("Navigate List:");
-        ImGui::SameLine(180);
+        ImGui::SameLine(200);
         ImGui::Text("Up / Down Arrow");
         
         ImGui::TextDisabled("Paste Selected:");
-        ImGui::SameLine(180);
+        ImGui::SameLine(200);
         ImGui::Text("Enter / Double-click");
         
         ImGui::TextDisabled("Create New Snippet:");
-        ImGui::SameLine(180);
+        ImGui::SameLine(200);
         ImGui::Text("Tab");
         
         ImGui::TextDisabled("Edit Snippet:");
-        ImGui::SameLine(180);
+        ImGui::SameLine(200);
         ImGui::Text("E (when search empty)");
         
         ImGui::TextDisabled("Delete Item:");
-        ImGui::SameLine(180);
+        ImGui::SameLine(200);
         ImGui::Text("Delete");
         
         ImGui::TextDisabled("Close Overlay:");
-        ImGui::SameLine(180);
+        ImGui::SameLine(200);
         ImGui::Text("Escape");
         
         ImGui::Spacing();
@@ -193,11 +203,11 @@ void RenderSettingsDialog() {
         ImGui::Spacing();
         
         ImGui::TextDisabled("Save Snippet:");
-        ImGui::SameLine(180);
+        ImGui::SameLine(200);
         ImGui::Text("Ctrl + Enter");
         
         ImGui::TextDisabled("Cancel:");
-        ImGui::SameLine(180);
+        ImGui::SameLine(200);
         ImGui::Text("Escape");
         
         ImGui::Spacing();
@@ -205,7 +215,7 @@ void RenderSettingsDialog() {
         ImGui::TextDisabled("Note: Custom hotkeys coming in a future version.");
         
         ImGui::Spacing();
-        if (ImGui::Button("Close", ImVec2(100, 0))) {
+        if (ImGui::Button("Close", ImVec2(100, 30))) {
             g_showSettings = false;
         }
     }
@@ -263,7 +273,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
 
     // Hotkeys
     HotKeyManager::Get().Init(g_hwnd);
-    HotKeyManager::Get().Register(HOTKEY_ID_SNIPPETS, MOD_CONTROL | MOD_ALT, '1', OnHotkeySnippets);
+    HotKeyManager::Get().Register(HOTKEY_ID_SNIPPETS, MOD_CONTROL | MOD_ALT, 'G', OnHotkeySnippets);
     HotKeyManager::Get().Register(HOTKEY_ID_CLIPBOARD, MOD_CONTROL | MOD_ALT, 'H', OnHotkeyClipboard);
 
     // Overlay callbacks
